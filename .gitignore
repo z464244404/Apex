@@ -1,0 +1,14 @@
+# 服务器数据（账号、赛道、成绩）
+data/
+# 依赖与打包产物
+node_modules/
+*.tgz
+*.zip
+# 系统/编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+__pycache__/
+*.pyc

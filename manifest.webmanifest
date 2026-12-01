@@ -1,0 +1,18 @@
+{
+  "name": "弯心 · APEX 山路计时",
+  "short_name": "弯心",
+  "description": "弯心 APEX：自己定义山路赛道，地图上画起点终点门，GPS 自动计时、分段、上传排行榜。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080b10",
+  "theme_color": "#080b10",
+  "lang": "zh-CN",
+  "categories": ["sports", "navigation", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

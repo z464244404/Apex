@@ -1,0 +1,11 @@
+{
+  "name": "paoshan-timer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "弯心 APEX：自定义山路赛道 + GPS 自动计时 + 排行榜（PWA）",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/core.test.js && node tests/sim.test.js",
+    "test:ui": "node tests/ui.smoke.js"
+  }
+}

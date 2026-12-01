@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080b10">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>弯心 · APEX 山路计时</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="splash" id="splash">
+  <img src="icons/icon-192.png" alt="弯心">
+  <b>弯心</b>
+  <span>APEX · 山路计时</span>
+</div>
+<script>
+  /* 兜底：即使脚本出错，闪屏也会自动消失 */
+  setTimeout(function () {
+    var s = document.getElementById('splash');
+    if (s) { s.classList.add('hide'); setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 600); }
+  }, 1400);
+</script>
+
+<div id="map"></div>
+<div class="map-shade"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 48 48" width="23" height="23" aria-hidden="true">
+      <g transform="rotate(-16 24 24)">
+        <path d="M17.6 44.5V17.8a6.4 6.4 0 0 1 12.8 0v26.7" fill="none" stroke="#35e08a" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="24" cy="11.4" r="3" fill="#ff6b57" stroke="#0a1017" stroke-width="1.6"/>
+      </g>
+    </svg>
+    <b>弯心</b><span>APEX</span>
+  </div>
+  <button class="gps-chip" id="gpsChip" type="button"><i></i><span id="gpsText">定位中…</span></button>
+  <button class="iconbtn" id="btnTracks" type="button" aria-label="赛道">
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+  </button>
+</header>
+
+<div id="hint" class="hint hidden"></div>
+
+<div id="hud" class="hud hidden">
+  <div class="hud-time" id="hudTime">00:00.00</div>
+  <div class="hud-stats">
+    <div class="st"><b id="hudSpeed">0</b><span>km/h</span></div>
+    <div class="st"><b id="hudDist">0</b><span>米</span></div>
+    <div class="st"><b id="hudAlt">—</b><span>海拔 m</span></div>
+    <div class="st"><b id="hudNext">—</b><span id="hudNextLbl">距终点</span></div>
+  </div>
+  <ol class="hud-splits" id="hudSplits"></ol>
+</div>
+
+<aside class="side">
+  <button class="fab" id="btnLocate" type="button" aria-label="回到定位">◎</button>
+  <button class="fab" id="btnFit" type="button" aria-label="全览赛道">⛶</button>
+</aside>
+
+<section class="sheet" id="sheet">
+  <div class="grab"></div>
+  <div class="sheet-body" id="sheetBody"></div>
+  <div class="sheet-foot" id="sheetFoot"></div>
+</section>
+
+<section class="page hidden" id="page">
+  <header class="phead">
+    <button id="pageBack" type="button" aria-label="返回">‹</button>
+    <b id="pageTitle">我的</b>
+    <span id="pageRight"></span>
+  </header>
+  <div class="pbody" id="pageBody"></div>
+</section>
+
+<nav class="tabbar" id="tabbar">
+  <button class="tab on" data-tab="run" type="button">
+    <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 19.5V10a3 3 0 0 1 6 0v4a3 3 0 0 0 6 0V4.5"/><circle cx="6" cy="19.5" r="1.5"/><circle cx="18" cy="4.5" r="1.5"/>
+    </svg>
+    <span>跑山</span>
+  </button>
+  <button class="tab" data-tab="board" type="button">
+    <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 4h10v3.5a5 5 0 0 1-10 0V4Z"/><path d="M7 5.5H4.5V7a3.5 3.5 0 0 0 3.5 3.5"/><path d="M17 5.5h2.5V7a3.5 3.5 0 0 1-3.5 3.5"/><path d="M12 12.5V16"/><path d="M9 20h6"/><path d="M10 16h4l1 4H9l1-4Z"/>
+    </svg>
+    <span>榜单</span>
+  </button>
+  <button class="tab" data-tab="me" id="tabMe" type="button">
+    <span class="tabava" id="tabAva">登</span>
+    <span>我的</span>
+  </button>
+</nav>
+
+<div class="modal hidden" id="modal"><div class="card" id="modalBody"></div></div>
+<div class="toast hidden" id="toast"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/core.js"></script>
+<script src="js/app.js"></script>
+<script src="js/debug.js"></script>
+</body>
+</html>

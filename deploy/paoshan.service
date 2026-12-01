@@ -1,0 +1,16 @@
+[Unit]
+Description=APEX Timer (弯心)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/paoshan
+Environment=PORT=8126
+Environment=HOST=127.0.0.1
+ExecStart=/usr/bin/node /opt/paoshan/server.js
+Restart=always
+RestartSec=3
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target
