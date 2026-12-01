@@ -333,3 +333,49 @@ body.running .page{bottom:0}
 .splash b{font-size:26px;letter-spacing:7px;margin-left:7px;margin-top:10px}
 .splash span{font-size:10px;letter-spacing:3px;color:var(--accent);opacity:.75}
 .splash.hide{opacity:0;pointer-events:none}
+
+/* ---------- 首页（跑山 tab） ---------- */
+.track-card{display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;
+  background:linear-gradient(135deg,rgba(53,224,138,.1),rgba(53,224,138,.03));
+  border:1px solid rgba(53,224,138,.22);margin-bottom:10px;transition:transform .12s}
+.track-card:active{transform:scale(.99)}
+.track-card .tc{flex:1;min-width:0}
+.track-card .tc b{font-size:15px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track-card .tc small{display:block;font-size:11.5px;color:var(--dim);margin-top:3px}
+.track-card .best{text-align:right;font-variant-numeric:tabular-nums}
+.track-card .best b{display:block;font-size:14px;color:var(--accent)}
+.track-card .best span{font-size:9px;color:var(--dim)}
+.city-pill{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;
+  background:rgba(74,168,255,.15);color:#9ed4ff;font-size:10px;margin-left:6px;vertical-align:1px}
+
+.quick-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 2px}
+.quick{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:13px;
+  padding:11px 8px;display:flex;flex-direction:column;gap:3px;align-items:flex-start;transition:transform .12s,background .15s}
+.quick:active{transform:scale(.97);background:rgba(255,255,255,.08)}
+.quick b{font-size:13px;font-weight:600}
+.quick small{font-size:10px;color:var(--dim)}
+
+.recent-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid rgba(255,255,255,.05)}
+.recent-row:last-child{border-bottom:0}
+.recent-row .rmeta{flex:1;min-width:0}
+.recent-row .rmeta b{font-size:13.5px;font-variant-numeric:tabular-nums}
+.recent-row .rmeta small{display:block;font-size:10.5px;color:var(--dim);margin-top:2px}
+.recent-row .rgo{font-size:11px;color:var(--accent);border:1px solid rgba(53,224,138,.35);
+  border-radius:8px;padding:4px 9px;background:rgba(53,224,138,.1)}
+
+/* ---------- 筛选栏（搜索 + 下拉） ---------- */
+.filters{display:flex;gap:8px;padding:10px 0 6px}
+.filters input{flex:1;height:38px;border-radius:11px;background:rgba(255,255,255,.06);
+  border:1px solid var(--line);color:var(--txt);padding:0 12px;font-size:13px;outline:none;min-width:0}
+.filters input:focus{border-color:rgba(53,224,138,.5)}
+.filters select{flex:0 0 auto;max-width:42%;height:38px;border-radius:11px;background:rgba(255,255,255,.06);
+  border:1px solid var(--line);color:#cfd8e3;font-size:12.5px;padding:0 8px;outline:none;
+  -webkit-appearance:none;appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,#8d9aab 50%),linear-gradient(135deg,#8d9aab 50%,transparent 50%);
+  background-position:calc(100% - 14px) 16px,calc(100% - 9px) 16px;background-size:5px 5px,5px 5px;background-repeat:no-repeat;
+  padding-right:26px}
+.filter-row{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.selMine{height:28px;padding:0 11px;border-radius:14px;font-size:12px;color:#b9c6d4;
+  background:rgba(255,255,255,.06);border:1px solid var(--line)}
+.selMine.on{background:rgba(53,224,138,.16);border-color:rgba(53,224,138,.45);color:var(--accent);font-weight:600}
+.filters .count{font-size:11px;color:var(--dim);margin-left:auto;white-space:nowrap}

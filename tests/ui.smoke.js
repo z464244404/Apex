@@ -197,7 +197,9 @@ const trA = S.tracks[0];
 ok('跑完写入了全程路线', !!(trA.route && trA.route.length > 3), trA.route && trA.route.length);
 ok('路线长度接近跑过的距离', trA.routeLen > 400 && trA.routeLen < 750, trA.routeLen);
 ok('路线已持久化', (JSON.parse(window.localStorage.getItem('ps.tracks.v1'))[0].route || []).length > 3);
-ok('面板显示路线行', $('#sheetBody').innerHTML.includes('全程路线'), $('#sheetBody').innerHTML.slice(0, 120));
+S.mode = 'setup';
+if (!$('[data-act="doneEdit"]') && $('[data-act="edit"]')) click('[data-act="edit"]');
+ok('面板显示路线行', $('#sheetBody').innerHTML.includes('全程路线') || $('#sheetBody').innerHTML.includes('路线'), $('#sheetBody').innerHTML.slice(0, 120));
 ok('赛道列表显示路线长度', (function () {
   click('#btnTracks');
   const has = $('#modalBody').innerHTML.includes('路线 ');

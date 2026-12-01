@@ -195,28 +195,64 @@ async function waitFor(fn, ms = 4000, step = 80) {
   ok('自己那行被高亮', !!window.document.querySelector('#pageBody .brow.me'));
   ok('别人成绩排第一', $('#pageBody .brow').textContent.includes('对手'), $('#pageBody .brow').textContent);
 
-  console.log('榜单城市筛选');
+  console.log('榜单筛选（搜索 + 城市下拉）');
   click('[data-tab="board"]');
-  const chips = await waitFor(() => window.document.querySelectorAll('#pageBody .chip').length >= 3);
-  ok('榜单出现城市筛选', !!chips, window.document.querySelectorAll('#pageBody .chip').length);
-  const chipText = $('#pageBody').textContent;
-  ok('筛选项含贵阳和杭州', chipText.includes('贵阳') && chipText.includes('杭州'));
+  await sleep(400);
+  const sel = await waitFor(() => $('#boardCity'));
+  ok('榜单出现城市下拉', !!sel && sel.options.length >= 3, sel && sel.options.length);
+  ok('下拉里有贵阳和杭州', $('#boardCity').textContent.includes('贵阳') && $('#boardCity').textContent.includes('杭州'));
 
-  const cityBtn = Array.from(window.document.querySelectorAll('#pageBody .chip')).find(b => b.dataset.city === '贵阳');
-  cityBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  sel.value = '贵阳';
+  sel.dispatchEvent(new window.Event('change', { bubbles: true }));
   await sleep(80);
-  ok('筛选贵阳只剩一条', window.document.querySelectorAll('#pageBody .brow').length === 1, window.document.querySelectorAll('#pageBody .brow').length);
-  ok('筛选结果城市正确', $('#pageBody').textContent.includes('黔灵山测试段'));
+  ok('选贵阳只剩一条', window.document.querySelectorAll('#pageBody .brow').length === 1, window.document.querySelectorAll('#pageBody .brow').length);
+  ok('结果确实是贵阳那条', $('#pageBody').textContent.includes('黔灵山测试段'));
 
-  const mineBtn = Array.from(window.document.querySelectorAll('#pageBody .chip')).find(b => b.dataset.mine);
-  mineBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  const inp = $('#boardSearch');
+  inp.value = '西湖';
+  inp.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await sleep(80);
+  ok('城市+关键词无结果时给空状态', $('#pageBody').textContent.includes('没有匹配'));
+
+  sel.value = '';
+  sel.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await sleep(80);
+  ok('清空城市后搜到杭州赛道', window.document.querySelectorAll('#pageBody .brow').length === 1 && $('#pageBody').textContent.includes('西湖群山段'));
+
+  inp.value = '';
+  inp.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await sleep(80);
+  ok('清空关键词显示全部', window.document.querySelectorAll('#pageBody .brow').length === 2, window.document.querySelectorAll('#pageBody .brow').length);
+
+  click('#boardMine');
   await sleep(80);
   ok('「我上传的」只剩自己的', window.document.querySelectorAll('#pageBody .brow').length === 1 && $('#pageBody').textContent.includes('黔灵山测试段'));
+  click('#boardMine');
 
-  const allBtn = Array.from(window.document.querySelectorAll('#pageBody .chip')).find(b => b.dataset.city === '');
-  allBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  await sleep(80);
-  ok('切回全部显示两条', window.document.querySelectorAll('#pageBody .brow').length === 2, window.document.querySelectorAll('#pageBody .brow').length);
+  console.log('首页快捷入口');
+  click('[data-tab="run"]');
+  await sleep(120);
+  for (let i = 0; i < 5 && !$('[data-act="nearby"]'); i++) {
+    if ($('[data-act="again"]')) click('[data-act="again"]');
+    else if ($('[data-act="doneEdit"]')) click('[data-act="doneEdit"]');
+    else if ($('[data-act="edit"]')) click('[data-act="edit"]');
+    await sleep(120);
+  }
+  if (!$('[data-act="nearby"]')) {
+    console.log('    [debug] mode=', S.mode, 'edit=', S.editMode,
+      'sheet=', ($('#sheetBody').textContent || '').slice(0, 60).replace(/\s+/g, ' '),
+      'foot=', ($('#sheetFoot').textContent || '').trim());
+  }
+  const homeCard = await waitFor(() => $('[data-act="nearby"]'));
+  ok('首页显示当前赛道卡', !!$('[data-act="edit"]'));
+  ok('首页有附近赛道入口', !!$('[data-act="nearby"]'));
+  ok('首页有排行榜入口', !!$('[data-act="boardtab"]'));
+  ok('首页有我的入口', !!$('[data-act="metab"]'));
+  const nearCount = await waitFor(() => S.nearby && S.nearby.length >= 1);
+  ok('附近赛道已加载', !!nearCount, S.nearby && S.nearby.length);
+  click('[data-act="edit"]');
+  await sleep(60);
+  ok('点编辑进入赛道编辑', !!$('[data-act="doneEdit"]'));
 
   console.log('分享码打开');
   const res = await fetch(BASE + '/?s=' + code).then(r => r.status);

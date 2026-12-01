@@ -20,7 +20,8 @@
     watchId: null, timerId: null,
     audio: null, wakeLock: null,
     follow: true, spd: 0,
-    user: null, token: load('ps.token.v1', ''), page: null, carEdit: false, tab: 'run'
+    user: null, token: load('ps.token.v1', ''), page: null, carEdit: false, tab: 'run',
+    editMode: false, nearby: null, nearbyLoaded: false
   };
 
   /* ---------------- 基础工具 ---------------- */
@@ -468,6 +469,7 @@
     }
     updateGpsUI(fix);
     if (fix.acc == null || fix.acc <= 40) setCar(fix);
+    if (!S.nearbyLoaded && (!S.nearbyT || Date.now() - S.nearbyT > 20000)) loadNearby();
 
     if (S.mode === 'ready') tryStart(prev, fix);
     else if (S.mode === 'running') tryProgress(prev, fix);
@@ -929,7 +931,11 @@
   function renderSheet() {
     var body = $('#sheetBody');
     var html = '';
-    if (S.mode === 'setup') html = sheetSetup();
+    if (S.mode === 'setup') {
+      var t0 = activeTrack();
+      var virgin = t0 && !t0.start && !t0.finish && !(t0.route && t0.route.length);
+      html = (S.editMode || virgin) ? sheetSetup() : sheetHome();
+    }
     else if (S.mode === 'ready') html = sheetReady();
     else if (S.mode === 'running') html = sheetRunning();
     else if (S.mode === 'replay') html = sheetReplay();
@@ -973,6 +979,57 @@
       '</div>';
   }
 
+
+  function sheetHome() {
+    var tr = ensureTrack();
+    var hasGates = gateOK(tr.start) && gateOK(tr.finish);
+    var best = tr.best ? C.fmtTime(tr.best.ms) : '—';
+    var runs = load(LS.runs, []).slice(0, 3);
+    var near = (S.nearby || []).slice(0, 2);
+
+    var h = '<div class="sec">当前赛道</div>' +
+      '<div class="track-card" data-act="edit">' +
+      '<div class="tc"><b>' + esc(tr.name || '未命名赛道') +
+      (tr.city ? '<span class="city-pill">' + esc(tr.city) + '</span>' : '') + '</b>' +
+      '<small>' + (hasGates ? '起点 ' + Math.round(C.gateLength(tr.start)) + ' m · 终点 ' + Math.round(C.gateLength(tr.finish)) + ' m' : '还没画起终点门') +
+      (tr.route && tr.route.length > 1 ? ' · 路线 ' + C.fmtDist(routeLength(tr.route)) : '') + '</small></div>' +
+      '<div class="best"><b>' + (hasGates ? best : '→') + '</b><span>' + (tr.best ? '最佳' : (hasGates ? '未跑过' : '去设置')) + '</span></div>' +
+      '</div>';
+
+    h += '<div class="quick-grid">' +
+      '<button class="quick" data-act="nearby"><b>附近赛道</b><small>' +
+      (S.nearby ? S.nearby.length + ' 条可跑' : '加载中…') + '</small></button>' +
+      '<button class="quick" data-act="boardtab"><b>排行榜</b><small>' +
+      (S.boardData ? S.boardData.tracks.length + ' 条赛道' : '看全国') + '</small></button>' +
+      '<button class="quick" data-act="metab"><b>我的</b><small>' +
+      (S.user ? esc(S.user.nickname) : '登录 / 车辆') + '</small></button>' +
+      '</div>';
+
+    if (near.length) {
+      h += '<div class="sec">离你最近</div>' + near.map(function (t) {
+        return '<div class="recent-row" data-act="opennear" data-code="' + esc(t.code) + '">' +
+          '<div class="rmeta"><b>' + esc(t.name) + ' <span class="city-pill">' + esc(t.city || '未标注') + '</span></b>' +
+          '<small>' + (t._d < 1000 ? Math.round(t._d) + ' m' : (t._d / 1000).toFixed(1) + ' km') +
+          ' · ' + (t.bestMs ? '最快 ' + C.fmtTime(t.bestMs) : '还没成绩') + '</small></div>' +
+          '<span class="rgo">去跑</span></div>';
+      }).join('');
+    }
+
+    if (runs.length) {
+      h += '<div class="sec">最近成绩</div>' + runs.map(function (r, i) {
+        return '<div class="recent-row" data-act="replayRun" data-idx="' + i + '">' +
+          '<div class="rmeta"><b>' + C.fmtTime(r.ms) + '</b><small>' + esc(r.trackName || '') + ' · ' + C.fmtDist(r.dist) + '</small></div>' +
+          '<span class="rgo">回放</span></div>';
+      }).join('');
+    }
+
+    h += '<div class="btnrow foot">' +
+      '<button class="btn ghost" data-act="edit">编辑赛道</button>' +
+      '<button class="btn primary" data-act="ready"' + (hasGates ? '' : ' disabled') + '>开始计时</button>' +
+      '</div>';
+    return h;
+  }
+
   function sheetSetup() {
     var tr = ensureTrack();
     var h = '<div class="sec">赛道</div>' +
@@ -1007,7 +1064,8 @@
       '<div class="btnrow"><button class="btn ghost sm" data-act="addsplit">+ 加一个分段计时点</button></div>' +
       '<div class="tip">在地图上点两下就能画出门线（可拖动两端微调）。门线尽量与路面垂直、宽度 6~15 m；箭头是允许通过的方向，车必须<b>顺着箭头</b>穿过才会触发。</div>' +
       '<div class="btnrow foot">' +
-      '<button class="btn ghost" data-act="saveTrack">保存赛道</button>' +
+      '<button class="btn ghost" data-act="doneEdit">完成</button>' +
+      '<button class="btn ghost" data-act="saveTrack">保存</button>' +
       '<button class="btn primary" data-act="ready"' + (gateOK(tr.start) && gateOK(tr.finish) ? '' : ' disabled') + '>开始计时</button>' +
       '</div>';
     return h;
@@ -1136,6 +1194,24 @@
       } else if (act === 'share') {
         if (tr.shared) openShareModal({ code: tr.shared.code, name: tr.name });
         else shareCurrentTrack();
+      } else if (act === 'edit') {
+        S.editMode = true; S.mode = 'setup'; keepAwake(false);
+        renderGates(); renderSheet();
+      } else if (act === 'doneEdit') {
+        S.editMode = false; persistTracks(); renderSheet();
+      } else if (act === 'nearby') {
+        var nb = (S.nearby || [])[0];
+        S.boardFilter = { q: '', city: nb ? (nb.city || '') : '', mine: false };
+        goTab('board');
+      } else if (act === 'boardtab') {
+        goTab('board');
+      } else if (act === 'metab') {
+        goTab('me');
+      } else if (act === 'opennear') {
+        loadSharedByCode(btn.dataset.code).catch(function (e) { toast('打开失败：' + e.message, true); });
+      } else if (act === 'replayRun') {
+        var rr = load(LS.runs, [])[Number(btn.dataset.idx)];
+        if (rr) openReplay(rr);
       } else if (act === 'city') {
         openCityPicker(tr, true);
       } else if (act === 'board') {
@@ -1155,8 +1231,6 @@
       } else if (act === 'again') {
         S.mode = 'ready'; S.result = null; S.run = null; keepAwake(true);
         renderGates(); renderSheet();
-      } else if (act === 'edit') {
-        S.mode = 'setup'; keepAwake(false); renderGates(); renderSheet();
       } else if (act === 'fit') {
         fitTrack();
       } else if (act === 'demo') {
@@ -1374,6 +1448,7 @@
     if (tab === 'run') {
       S.page = null;
       setTab('run');
+      if (!S.nearby) setTimeout(loadNearby, 50);
       setTimeout(syncSheetHeight, 20);
       return;
     }
@@ -1554,16 +1629,10 @@
     renderSheet();
   }
 
-  function renderBoard() {
-    setHead('排行榜', '刷新', renderBoard);
-    $('#pageBody').innerHTML = '<div class="ptip">加载中…</div>';
-    api('/tracks').then(function (d) {
-      S.boardData = d;
-      if (!S.boardFilter) S.boardFilter = { city: '', mine: false };
-      renderBoardList();
-    }).catch(function (e) {
-      $('#pageBody').innerHTML = '<div class="emptystate"><span class="ico">⚠️</span>加载失败：' + esc(e.message) + '</div>';
-    });
+  function ensureBoardFilter() {
+    if (!S.boardFilter) S.boardFilter = { q: '', city: '', mine: false };
+    if (S.boardFilter.q == null) S.boardFilter.q = '';
+    return S.boardFilter;
   }
 
   function distText(t) {
@@ -1573,38 +1642,84 @@
     return d < 1000 ? '距你 ' + Math.round(d) + ' m' : '距你 ' + (d / 1000).toFixed(1) + ' km';
   }
 
+  function renderBoard() {
+    setHead('排行榜', '刷新', renderBoard);
+    $('#pageBody').innerHTML = '<div class="ptip">加载中…</div>';
+    api('/tracks').then(function (d) {
+      S.boardData = d;
+      ensureBoardFilter();
+      renderBoardChrome();
+    }).catch(function (e) {
+      $('#pageBody').innerHTML = '<div class="emptystate"><span class="ico">⚠️</span>加载失败：' + esc(e.message) + '</div>';
+    });
+  }
+
+  function renderBoardChrome() {
+    var d = S.boardData || { tracks: [], cities: [] };
+    var f = ensureBoardFilter();
+    var opts = '<option value="">全部城市（' + d.tracks.length + '）</option>' +
+      d.cities.map(function (c) {
+        return '<option value="' + esc(c.city) + '"' + (f.city === c.city ? ' selected' : '') + '>' +
+          esc(c.city) + '（' + c.count + '）</option>';
+      }).join('');
+    $('#pageBody').innerHTML =
+      '<div class="filters">' +
+      '<input id="boardSearch" placeholder="搜赛道 / 城市 / 车手" value="' + esc(f.q) + '">' +
+      '<select id="boardCity">' + opts + '</select>' +
+      '</div>' +
+      '<div class="filter-row"><button class="selMine' + (f.mine ? ' on' : '') + '" id="boardMine">我上传的</button>' +
+      '<span class="count" id="boardCount"></span></div>' +
+      '<div id="boardList"></div>';
+    var si = $('#boardSearch'), sc = $('#boardCity');
+    si.addEventListener('input', function () { f.q = si.value; renderBoardList(); });
+    sc.addEventListener('change', function () { f.city = sc.value; renderBoardList(); });
+    $('#boardMine').onclick = function () { f.mine = !f.mine; this.classList.toggle('on'); renderBoardList(); };
+    renderBoardList();
+  }
+
   function renderBoardList() {
     var d = S.boardData || { tracks: [], cities: [] };
-    var f = S.boardFilter || { city: '', mine: false };
-    var chips = '<button class="chip' + (!f.city && !f.mine ? ' on' : '') + '" data-city="">全部 ' + d.tracks.length + '</button>' +
-      '<button class="chip' + (f.mine ? ' on' : '') + '" data-mine="1">我上传的</button>' +
-      d.cities.map(function (c) {
-        return '<button class="chip' + (f.city === c.city ? ' on' : '') + '" data-city="' + esc(c.city) + '">' +
-          esc(c.city) + ' ' + c.count + '</button>';
-      }).join('');
-
+    var f = ensureBoardFilter();
+    var q = (f.q || '').trim().toLowerCase();
     var list = d.tracks.filter(function (t) {
-      return (!f.city || t.city === f.city) && (!f.mine || t.mine);
+      if (f.city && t.city !== f.city) return false;
+      if (f.mine && !t.mine) return false;
+      if (!q) return true;
+      return (t.name + ' ' + (t.city || '') + ' ' + (t.owner || '')).toLowerCase().indexOf(q) >= 0;
     });
-
-    var rows = list.map(function (t) {
+    var cnt = $('#boardCount');
+    if (cnt) cnt.textContent = list.length + ' 条';
+    var box = $('#boardList');
+    if (!box) return;
+    if (!list.length) {
+      box.innerHTML = '<div class="emptystate"><span class="ico">🏁</span>' +
+        (q || f.city || f.mine ? '没有匹配的赛道，换个关键词或城市试试。' : '还没有人上传赛道。') + '</div>';
+      return;
+    }
+    box.innerHTML = '<div class="pcard" style="padding-top:4px">' + list.map(function (t) {
       var sub = [t.city || '未标注城市', esc(t.owner) + ' 上传', t.runCount + ' 人挑战'];
       var dt = distText(t);
       if (dt) sub.push(dt);
       return '<div class="brow" data-open="' + t.code + '"><div class="bmeta"><b>' + esc(t.name) + '</b>' +
         '<small>' + sub.join(' · ') + '</small></div>' +
         '<span class="btime">' + (t.bestMs ? C.fmtTime(t.bestMs) : '—') + '</span></div>';
-    }).join('');
+    }).join('') + '</div>' +
+      '<div class="ptip">点一条赛道看榜单，也可以直接在地图上跑。</div>';
+  }
 
-    var empty = f.mine
-      ? '你还没有上传过赛道。回到「跑山」面板点「上传到排行榜」。'
-      : f.city ? '「' + esc(f.city) + '」还没有赛道，来做第一个。' : '还没有人上传赛道。';
-
-    $('#pageBody').innerHTML =
-      '<div class="chips">' + chips + '</div>' +
-      (rows ? '<div class="pcard" style="padding-top:4px">' + rows + '</div>'
-        : '<div class="emptystate"><span class="ico">🏁</span>' + empty + '</div>') +
-      (rows ? '<div class="ptip">点一条赛道看榜单，也可以直接在地图上跑。</div>' : '');
+  function loadNearby() {
+    if (!S.lastFix) return;
+    S.nearbyT = Date.now();
+    api('/tracks').then(function (d) {
+      S.boardData = d;
+      S.nearby = (d.tracks || []).map(function (t) {
+        var dist = (t.start && t.start.a)
+          ? C.distance([S.lastFix.lat, S.lastFix.lng], C.gateCenter(t.start)) : Infinity;
+        return Object.assign({}, t, { _d: dist });
+      }).filter(function (t) { return isFinite(t._d); }).sort(function (a, b) { return a._d - b._d; });
+      S.nearbyLoaded = true;
+      if (S.mode === 'setup' && !S.editMode) renderSheet();
+    }).catch(function () { });
   }
 
   function renderBoardDetail(code) {
@@ -1815,7 +1930,10 @@
     bindPage();
     updateAva();
     if (S.token) {
-      api('/me').then(function (d) { S.user = d.user; updateAva(); }).catch(function (e) {
+      api('/me').then(function (d) {
+        S.user = d.user; updateAva();
+        if (S.mode === 'setup' && !S.editMode) renderSheet();
+      }).catch(function (e) {
         if (e.status === 401) { S.token = ''; save(TOKEN_KEY, ''); updateAva(); }
       });
     }
