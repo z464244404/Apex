@@ -244,15 +244,33 @@ async function waitFor(fn, ms = 4000, step = 80) {
       'foot=', ($('#sheetFoot').textContent || '').trim());
   }
   const homeCard = await waitFor(() => $('[data-act="nearby"]'));
-  ok('首页显示当前赛道卡', !!$('[data-act="edit"]'));
+  ok('首页显示当前赛道卡', !!homeCard);
   ok('首页有附近赛道入口', !!$('[data-act="nearby"]'));
   ok('首页有排行榜入口', !!$('[data-act="boardtab"]'));
   ok('首页有我的入口', !!$('[data-act="metab"]'));
   const nearCount = await waitFor(() => S.nearby && S.nearby.length >= 1);
   ok('附近赛道已加载', !!nearCount, S.nearby && S.nearby.length);
+
+  // 共享/已上传赛道：不能改起终点
+  ok('共享赛道没有编辑入口', !$('[data-act="edit"]') && !!$('[data-act="board"]'));
+  ok('首页标注由作者设定', $('#sheetBody').textContent.includes('由作者设定'));
+
+  // 自定义（未上传）赛道：可以编辑
+  const mine = {
+    id: 'local-test', name: '自定义练习道', created: Date.now(), splits: [],
+    start: { a: [26.6, 106.699], b: [26.6, 106.701], flip: false },
+    finish: { a: [26.601, 106.699], b: [26.601, 106.701], flip: false }
+  };
+  S.tracks.unshift(mine); S.activeId = mine.id; S.editMode = false; S.mode = 'setup'; S.result = null;
+  click('[data-tab="free"]');
+  await sleep(60);
+  click('[data-tab="run"]');
+  await sleep(80);
+  ok('自定义赛道有编辑入口', !!$('[data-act="edit"]'));
   click('[data-act="edit"]');
   await sleep(60);
   ok('点编辑进入赛道编辑', !!$('[data-act="doneEdit"]'));
+  ok('编辑面板能设置起点', !!$('[data-act="set"][data-kind="start"]'));
 
   console.log('分享码打开');
   const res = await fetch(BASE + '/?s=' + code).then(r => r.status);

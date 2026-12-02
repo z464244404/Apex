@@ -253,10 +253,11 @@
     var tr = activeTrack();
     if (tr && !freeCtx) {
       drawRoute(tr);
-      if (gateOK(tr.start)) gateObjects(tr.start, 'start', '起点', S.mode === 'setup').forEach(function (o) { o.addTo(S.gatesLayer); });
-      if (gateOK(tr.finish)) gateObjects(tr.finish, 'finish', '终点', S.mode === 'setup').forEach(function (o) { o.addTo(S.gatesLayer); });
+      var canDrag = S.mode === 'setup' && !tr.shared;
+      if (gateOK(tr.start)) gateObjects(tr.start, 'start', '起点', canDrag).forEach(function (o) { o.addTo(S.gatesLayer); });
+      if (gateOK(tr.finish)) gateObjects(tr.finish, 'finish', '终点', canDrag).forEach(function (o) { o.addTo(S.gatesLayer); });
       (tr.splits || []).forEach(function (g, i) {
-        if (gateOK(g)) gateObjects(g, 'split', '分段 ' + (i + 1), S.mode === 'setup').forEach(function (o) { o.addTo(S.gatesLayer); });
+        if (gateOK(g)) gateObjects(g, 'split', '分段 ' + (i + 1), canDrag).forEach(function (o) { o.addTo(S.gatesLayer); });
       });
       drawTrackLine(tr);
     }
@@ -947,8 +948,9 @@
     var html = '';
     if (S.mode === 'setup') {
       var t0 = activeTrack();
+      var canEdit = !(t0 && t0.shared);
       var virgin = t0 && !t0.start && !t0.finish && !(t0.route && t0.route.length);
-      html = (S.editMode || virgin) ? sheetSetup() : sheetHome();
+      html = ((S.editMode && canEdit) || virgin) ? sheetSetup() : sheetHome();
     }
     else if (S.mode === 'ready') html = sheetReady();
     else if (S.mode === 'running') html = sheetRunning();
@@ -1003,10 +1005,11 @@
     var near = (S.nearby || []).slice(0, 2);
 
     var h = '<div class="sec">当前赛道</div>' +
-      '<div class="track-card" data-act="edit">' +
+      '<div class="track-card" data-act="' + (tr.shared ? 'board' : 'edit') + '">' +
       '<div class="tc"><b>' + esc(tr.name || '未命名赛道') +
       (tr.city ? '<span class="city-pill">' + esc(tr.city) + '</span>' : '') + '</b>' +
-      '<small>' + (hasGates ? '起点 ' + Math.round(C.gateLength(tr.start)) + ' m · 终点 ' + Math.round(C.gateLength(tr.finish)) + ' m' : '还没画起终点门') +
+      '<small>' + (tr.shared ? '共享赛道 · 起终点由作者设定 · ' : '') +
+      (hasGates ? '起点 ' + Math.round(C.gateLength(tr.start)) + ' m · 终点 ' + Math.round(C.gateLength(tr.finish)) + ' m' : '还没画起终点门') +
       (tr.route && tr.route.length > 1 ? ' · 路线 ' + C.fmtDist(routeLength(tr.route)) : '') + '</small></div>' +
       '<div class="best"><b>' + (hasGates ? best : '→') + '</b><span>' + (tr.best ? '最佳' : (hasGates ? '未跑过' : '去设置')) + '</span></div>' +
       '</div>' +
@@ -1044,7 +1047,9 @@
     }
 
     h += '<div class="btnrow foot">' +
-      '<button class="btn ghost" data-act="edit">编辑赛道</button>' +
+      (tr.shared
+        ? '<button class="btn ghost" data-act="board">排行榜</button>'
+        : '<button class="btn ghost" data-act="edit">编辑赛道</button>') +
       '<button class="btn primary" data-act="ready"' + (hasGates ? '' : ' disabled') + '>开始计时</button>' +
       '</div>';
     return h;
@@ -1114,6 +1119,7 @@
 
   function sheetSetup() {
     var tr = ensureTrack();
+    if (tr.shared) return sheetHome();
     var h = '<div class="sec">赛道</div>' +
       '<input class="nameinput" id="trackName" data-role="name" maxlength="24" value="' +
       String(tr.name || '').replace(/"/g, '&quot;') + '" placeholder="给这条山路起个名字，如：龙井—九溪">' +
