@@ -994,7 +994,12 @@
       '<small>' + (hasGates ? '起点 ' + Math.round(C.gateLength(tr.start)) + ' m · 终点 ' + Math.round(C.gateLength(tr.finish)) + ' m' : '还没画起终点门') +
       (tr.route && tr.route.length > 1 ? ' · 路线 ' + C.fmtDist(routeLength(tr.route)) : '') + '</small></div>' +
       '<div class="best"><b>' + (hasGates ? best : '→') + '</b><span>' + (tr.best ? '最佳' : (hasGates ? '未跑过' : '去设置')) + '</span></div>' +
-      '</div>';
+      '</div>' +
+      (hasGates ? (function () {
+        var c = C.gateCenter(tr.start);
+        return '<div class="btnrow" style="margin:0 0 10px"><button class="btn ghost sm" data-navlat="' + c[0] + '" data-navlng="' + c[1] +
+          '" data-navname="' + esc(tr.name || '起点') + '">➤ 导航到起点</button></div>';
+      })() : '');
 
     h += '<div class="quick-grid">' +
       '<button class="quick" data-act="nearby"><b>附近赛道</b><small>' +
@@ -1052,6 +1057,11 @@
       h += '<div class="gate-row"><span class="tag" style="background:rgba(53,224,138,.14);color:var(--accent)">城</span>' +
         '<div class="gate-info"><b>城市 · ' + esc(tr.city) + '</b><small>排行榜按城市分类</small></div>' +
         '<button class="gbtn" data-act="city">改</button></div>';
+    }
+    if (gateOK(tr.start)) {
+      var sc = C.gateCenter(tr.start);
+      h += '<div class="btnrow"><button class="btn ghost sm" data-navlat="' + sc[0] + '" data-navlng="' + sc[1] +
+        '" data-navname="' + esc(tr.name || '起点') + '">➤ 导航到起点门</button></div>';
     }
     if (tr.shared) {
       h += '<div class="gate-row"><span class="shared-tag">共享</span>' +
@@ -1308,6 +1318,8 @@
   function bindModal() {
     $('#modal').addEventListener('click', function (e) {
       if (e.target === $('#modal') || e.target.hasAttribute('data-close')) { closeModal(); return; }
+      var navApp = e.target.closest('[data-nav-app]');
+      if (navApp) { navToScheme(navApp.dataset.navApp); return; }
       if (e.target.closest('[data-layers]')) { closeModal(); setTimeout(openLayers, 60); return; }
       var lay = e.target.closest('[data-layer]');
       if (lay) { setBase(lay.dataset.layer); closeModal(); return; }
@@ -1739,7 +1751,10 @@
         '<div class="pcard"><h4>' + esc(t.name) + '</h4>' +
         '<div class="ptip" style="margin-top:0">' + (t.city ? esc(t.city) + ' · ' : '') + esc(t.owner) + ' 上传 · ' + t.runCount + ' 人挑战' +
         (t.bestMs ? ' · 最快 ' + C.fmtTime(t.bestMs) : '') + '</div>' +
-        '<button class="btn primary pbtn" data-act="openmap">在地图上跑这条</button></div>' +
+        '<div class="btnrow"><button class="btn primary" data-act="openmap">在地图上跑这条</button></div>' +
+        (t.start && t.start.a ? '<div class="btnrow"><button class="btn ghost" data-navlat="' + t.start.a[0] +
+          '" data-navlng="' + t.start.a[1] + '" data-navname="' + esc(t.name) + '">➤ 导航到起点</button></div>' : '') +
+        '</div>' +
         '<div class="pcard"><h4>排行榜</h4>' + (rows || '<div class="ptip">还没有人跑过，来做第一个。</div>') + '</div>';
     }).catch(function (e) {
       $('#pageBody').innerHTML = '<div class="ptip">加载失败：' + esc(e.message) + '</div>';
@@ -1872,6 +1887,45 @@
     uploadTrack(tr);
   }
 
+  /* ---------------- 导航到起点 ---------------- */
+  function openNav(lat, lng, name) {
+    if (!isFinite(lat) || !isFinite(lng)) { toast('这个赛道还没有起点坐标', true); return; }
+    var g = C.wgs2gcj(lat, lng);
+    var label = name || '起点';
+    openModal('<h3>导航到起点<button data-close>✕</button></h3>' +
+      '<div class="mrow" data-nav-app="amap"><div class="mi"><b>高德地图</b><small>启动车机导航，山路最全</small></div><span class="list-chev">›</span></div>' +
+      '<div class="mrow" data-nav-app="baidu"><div class="mi"><b>百度地图</b><small>备选路线</small></div><span class="list-chev">›</span></div>' +
+      '<div class="ptip">目标：' + esc(label) + ' · ' + lat.toFixed(5) + ', ' + lng.toFixed(5) +
+      '<br>门线中心的坐标，到了附近再微调停车位置。</div>');
+    S.nav = { lat: lat, lng: lng, gcj: g, name: label };
+  }
+
+  function launchScheme(url) {
+    try {
+      var a = document.createElement('a');
+      a.href = url; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) { }
+  }
+
+  function navToScheme(app) {
+    var n = S.nav; if (!n) return;
+    var nm = encodeURIComponent(n.name);
+    var url = '';
+    if (app === 'amap') {
+      url = 'androidamap://navi?sourceApplication=apex&poiname=' + nm +
+        '&lat=' + n.gcj[0].toFixed(6) + '&lon=' + n.gcj[1].toFixed(6) + '&dev=0&style=2';
+    } else if (app === 'baidu') {
+      url = 'baidumap://map/direction?destination=latlng:' + n.gcj[0].toFixed(6) + ',' + n.gcj[1].toFixed(6) +
+        '|name:' + nm + '&coord_type=gcj02&mode=driving&src=webapp.apex';
+    } else {
+      url = 'baidumap://map/direction?destination=latlng:' + n.gcj[0].toFixed(6) + ',' + n.gcj[1].toFixed(6) +
+        '|name:' + nm + '&coord_type=gcj02&mode=driving&src=webapp.apex';
+    }
+    closeModal();
+    setTimeout(function () { launchScheme(url); }, 60);
+  }
+
   function maybeSubmitRun(tr, result) {
     if (!tr || !tr.shared) return;
     if (!S.token) { result.noLogin = true; return; }
@@ -1988,6 +2042,12 @@
     renderSheet();
     initSocial();
     startGPS();
+
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-navlat]');
+      if (!b) return;
+      openNav(parseFloat(b.dataset.navlat), parseFloat(b.dataset.navlng), b.dataset.navname || '起点');
+    });
 
     var splash = $('#splash');
     if (splash) {

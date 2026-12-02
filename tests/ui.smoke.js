@@ -182,6 +182,21 @@ click('[data-replayrun]');
 ok('从历史进入回放', S.mode === 'replay', S.mode);
 ok('历史回放关闭后回到 setup', (function () { click('[data-act="rclose"]'); return S.mode === 'setup'; })(), S.mode);
 
+console.log('导航到起点');
+S.mode = 'setup'; S.editMode = false;
+var nb = $('[data-navlat]');
+ok('首页有导航按钮', !!nb);
+if (nb) {
+  nb.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  var rows = window.document.querySelectorAll('[data-nav-app]');
+  ok('导航弹层只有高德和百度', rows.length === 2, rows.length);
+  ok('没有 Google / 系统选项', !$('#modalBody').textContent.includes('Google') && !$('#modalBody').textContent.includes('系统选择'));
+  ok('弹层显示目标坐标', $('#modalBody').textContent.includes('目标：'));
+  var close = $('#modalBody [data-close]');
+  if (close) close.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  ok('可以关闭导航弹层', $('#modal').className.includes('hidden'));
+}
+
 console.log('底部标签栏');
 click('[data-tab="board"]');
 ok('切到榜单页', !$('#page').className.includes('hidden') && $('#pageTitle').textContent === '排行榜', $('#pageTitle').textContent);
