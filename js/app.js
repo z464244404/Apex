@@ -249,8 +249,9 @@
 
   function renderGates(skipDraft) {
     S.gatesLayer.clearLayers();
+    var freeCtx = S.mode === 'free' || (S.run && S.run.free);
     var tr = activeTrack();
-    if (tr) {
+    if (tr && !freeCtx) {
       drawRoute(tr);
       if (gateOK(tr.start)) gateObjects(tr.start, 'start', '起点', S.mode === 'setup').forEach(function (o) { o.addTo(S.gatesLayer); });
       if (gateOK(tr.finish)) gateObjects(tr.finish, 'finish', '终点', S.mode === 'setup').forEach(function (o) { o.addTo(S.gatesLayer); });
@@ -587,7 +588,7 @@
     keepAwake(false);
     stopHudLoop();
     beep('finish'); vibrate([60, 40, 60, 40, 120]);
-    showHint('计时完成 · 已自动停表', 4000);
+    showHint(run.free ? '自由跑结束 · 已记录轨迹' : '计时完成 · 已自动停表', 4000);
     renderGates();
     renderSheet();
   }
@@ -1093,6 +1094,7 @@
     keepAwake(true);
     beep('start'); vibrate([30, 60, 30]);
     toast('自由跑开始');
+    renderGates();
     renderSheet();
     startHudLoop();
   }
@@ -1561,7 +1563,7 @@
       S.page = null;
       setTab(tab);
       if (tab === 'free') {
-        if (S.mode !== 'running') { S.mode = 'free'; renderSheet(); }
+        if (S.mode !== 'running') { S.mode = 'free'; renderGates(); renderSheet(); }
       } else {
         if (S.mode === 'free') { S.mode = 'setup'; S.editMode = false; renderSheet(); }
         if (!S.nearby) setTimeout(loadNearby, 50);
