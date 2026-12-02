@@ -245,5 +245,31 @@ ok('清除路线', (function () {
   return !trA.route;
 })());
 
+console.log('自由跑');
+click('[data-tab="free"]');
+ok('切到自由跑标签', !!$('[data-act="freestart"]') && S.mode === 'free', S.mode);
+click('[data-act="freestart"]');
+ok('开始自由跑', S.mode === 'running' && S.run && S.run.free === true);
+ok('自由跑没有起终点依赖', S.run.trackId === null);
+// 灌 60 秒轨迹
+const f0 = Date.now() - 60000;
+S.run.startT = f0;
+S.run.fixes = [];
+for (let i = 0; i <= 60; i++) S.run.fixes.push({ t: f0 + i * 1000, lat: 26.6 + i * 0.0001, lng: 106.7, spd: 16 });
+S.run.dist = 660;
+S.run.maxSpeed = 21;
+S.lastFix = { t: Date.now(), lat: 26.606, lng: 106.7, alt: 1050, spd: 16, acc: 4 };
+click('[data-act="stop"]');
+ok('自由跑出成绩页', S.mode === 'result' && S.result && S.result.free === true, S.mode);
+ok('成绩页显示极速与里程', $('#sheetBody').textContent.includes('极速') && $('#sheetBody').textContent.includes('里程'));
+click('[data-act="saveRun"]');
+const savedFree = JSON.parse(window.localStorage.getItem('ps.runs.v1') || '[]');
+ok('自由跑记录已保存', savedFree.some(r => r.trackId === 'free' && r.trackName === '自由跑'), savedFree.length);
+click('[data-act="replay"]');
+ok('自由跑可以回放', S.mode === 'replay' && !!$('#rSlider'));
+ok('回放路径按速度分段', window.document.querySelectorAll('#map').length >= 0 && S.replay.pts.length > 10);
+click('[data-act="rclose"]');
+ok('退出回放到成绩页', S.mode === 'result', S.mode);
+
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

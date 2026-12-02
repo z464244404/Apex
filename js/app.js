@@ -472,7 +472,10 @@
     if (!S.nearbyLoaded && (!S.nearbyT || Date.now() - S.nearbyT > 20000)) loadNearby();
 
     if (S.mode === 'ready') tryStart(prev, fix);
-    else if (S.mode === 'running') tryProgress(prev, fix);
+    else if (S.mode === 'running') {
+      if (S.run && S.run.free) freeTick(prev, fix);
+      else tryProgress(prev, fix);
+    }
   }
 
   function updateGpsUI(fix) {
@@ -577,9 +580,10 @@
     run.endT = endT || (S.lastFix ? S.lastFix.t : Date.now());
     if (run.endT <= run.startT) run.endT = run.startT + 1000;
     S.result = buildResult(run);
-    if (!S.simActive) updateTrackRoute(activeTrack(), S.result.points);
+    S.result.free = !!run.free;
+    if (!run.free && !S.simActive) updateTrackRoute(activeTrack(), S.result.points);
     S.mode = 'result';
-    if (!S.simActive) maybeSubmitRun(activeTrack(), S.result);
+    if (!run.free && !S.simActive) maybeSubmitRun(activeTrack(), S.result);
     keepAwake(false);
     stopHudLoop();
     beep('finish'); vibrate([60, 40, 60, 40, 120]);
@@ -688,13 +692,14 @@
     var r = S.result; if (!r) return;
     var runs = load(LS.runs, []);
     runs.unshift({
-      id: r.id, trackId: r.trackId, trackName: r.trackName, ms: r.ms, dist: r.dist,
-      maxSpeed: r.maxSpeed, avg: r.avg, splits: r.splits, startedAt: r.startedAt, points: r.points
+      id: r.id, trackId: r.trackId || 'free', trackName: r.free ? '自由跑' : r.trackName,
+      ms: r.ms, dist: r.dist, maxSpeed: r.maxSpeed, avg: r.avg,
+      splits: r.splits || [], startedAt: r.startedAt, points: r.points
     });
     while (runs.length > 8) runs.pop();
     save(LS.runs, runs);
 
-    var tr = activeTrack();
+    var tr = r.trackId ? activeTrack() : null;
     if (tr) {
       tr.runs = (tr.runs || 0) + 1;
       if (!tr.best || r.ms < tr.best.ms) {
@@ -724,8 +729,16 @@
     var sp = $('#hudSpeed'); if (sp) sp.textContent = Math.round((S.lastFix && S.lastFix.speed || 0) * 3.6);
     var di = $('#hudDist'); if (di) di.textContent = Math.round(run.dist);
     var al = $('#hudAlt'); if (al) al.textContent = S.lastFix && S.lastFix.alt != null ? Math.round(S.lastFix.alt) : '—';
-    var tr = activeTrack();
     var nx = $('#hudNext');
+    var lbl = $('#hudNextLbl');
+    if (nx && run.free) {
+      var el2 = (Date.now() - run.startT) / 1000;
+      nx.textContent = el2 > 1 ? Math.round(run.dist / el2 * 3.6) : 0;
+      if (lbl) lbl.textContent = '均速 km/h';
+      return;
+    }
+    if (lbl && lbl.textContent !== '距终点') lbl.textContent = '距终点';
+    var tr = activeTrack();
     if (nx && tr && gateOK(tr.finish) && S.lastFix) {
       var d = C.distance([S.lastFix.lat, S.lastFix.lng], C.gateCenter(tr.finish));
       nx.textContent = d > 1000 ? (d / 1000).toFixed(1) + 'k' : Math.round(d);
@@ -939,6 +952,7 @@
     else if (S.mode === 'ready') html = sheetReady();
     else if (S.mode === 'running') html = sheetRunning();
     else if (S.mode === 'replay') html = sheetReplay();
+    else if (S.mode === 'free') html = sheetFree();
     else html = sheetResult();
     body.innerHTML = html;
     // 把主操作按钮拿出来固定在面板底部（原生 App 的底部操作栏）
@@ -1035,6 +1049,67 @@
     return h;
   }
 
+  /* ---------------- 自由跑 ---------------- */
+  function sheetFree() {
+    var runs = load(LS.runs, []).filter(function (r) { return r.trackId === 'free'; }).slice(0, 3);
+    var spd = S.lastFix && S.lastFix.speed ? Math.round(S.lastFix.speed * 3.6) : 0;
+    var h = '<div class="sec">自由跑</div>' +
+      '<div class="track-card" style="background:linear-gradient(135deg,rgba(74,168,255,.12),rgba(74,168,255,.03));border-color:rgba(74,168,255,.25)">' +
+      '<div class="tc"><b>不设起终点，随便跑</b>' +
+      '<small>点开始就计时，记录路线和速度；停下来能看回放</small></div>' +
+      '<div class="best"><b>' + spd + '</b><span>当前 km/h</span></div>' +
+      '</div>' +
+      '<div class="btnrow foot">' +
+      '<button class="btn primary" data-act="freestart">开始自由跑</button></div>';
+
+    if (runs.length) {
+      h += '<div class="sec">最近自由跑</div>' + runs.map(function (r, i) {
+        var when = new Date(r.startedAt);
+        return '<div class="recent-row" data-act="freereplay" data-idx="' + i + '">' +
+          '<div class="rmeta"><b>' + C.fmtTime(r.ms) + ' · ' + C.fmtDist(r.dist) + '</b>' +
+          '<small>' + (when.getMonth() + 1) + '/' + when.getDate() + ' ' +
+          ('0' + when.getHours()).slice(-2) + ':' + ('0' + when.getMinutes()).slice(-2) +
+          ' · 均速 ' + Math.round((r.avg || 0) * 3.6) + ' · 极速 ' + Math.round((r.maxSpeed || 0) * 3.6) + ' km/h</small></div>' +
+          '<span class="rgo">回放</span></div>';
+      }).join('');
+    } else {
+      h += '<div class="tip">自由跑不会占用赛道和排行榜。适合平时练手，或者先探路记下整条路线。</div>';
+    }
+    return h;
+  }
+
+  function startFreeRun() {
+    var now = Date.now();
+    var p = S.lastFix
+      ? { t: now, lat: S.lastFix.lat, lng: S.lastFix.lng, alt: S.lastFix.alt, spd: 0 }
+      : null;
+    S.run = {
+      free: true, trackId: null, name: '自由跑', startT: now, endT: null,
+      fixes: p ? [p] : [], splits: [], done: {}, maxSpeed: 0, dist: 0, manual: true
+    };
+    S.result = null;
+    S.mode = 'running';
+    S.follow = true;
+    keepAwake(true);
+    beep('start'); vibrate([30, 60, 30]);
+    toast('自由跑开始');
+    renderSheet();
+    startHudLoop();
+  }
+
+  function freeTick(prev, fix) {
+    var run = S.run; if (!run) return;
+    if (fix.acc != null && fix.acc > 45) return;
+    var last = run.fixes[run.fixes.length - 1];
+    if (last && fix.t - last.t < 250) return;
+    var p = { t: fix.t, lat: fix.lat, lng: fix.lng, alt: fix.alt, spd: S.spd };
+    if (last) run.dist += C.distance([last.lat, last.lng], [p.lat, p.lng]);
+    run.fixes.push(p);
+    if (run.fixes.length > 9000) run.fixes.splice(1, 500);
+    run.maxSpeed = Math.max(run.maxSpeed, S.spd || 0);
+    updateHudLive();
+  }
+
   function sheetSetup() {
     var tr = ensureTrack();
     var h = '<div class="sec">赛道</div>' +
@@ -1095,6 +1170,23 @@
       '</div>';
   }
 
+  function sheetFreeResult(r) {
+    var when = new Date(r.startedAt);
+    return '<div class="result-time">' + C.fmtTime(r.ms) + '</div>' +
+      '<div class="result-sub">自由跑 · ' + (when.getMonth() + 1) + '月' + when.getDate() + '日 ' +
+      ('0' + when.getHours()).slice(-2) + ':' + ('0' + when.getMinutes()).slice(-2) + '</div>' +
+      '<div class="grid4">' +
+      '<div class="cell"><b>' + C.fmtDist(r.dist) + '</b><span>里程</span></div>' +
+      '<div class="cell"><b>' + Math.round(r.avg * 3.6) + '</b><span>均速 km/h</span></div>' +
+      '<div class="cell"><b>' + Math.round(r.maxSpeed * 3.6) + '</b><span>极速 km/h</span></div>' +
+      '<div class="cell"><b>' + r.points.length + '</b><span>轨迹点</span></div>' +
+      '</div>' +
+      '<div class="btnrow foot"><button class="btn primary" data-act="saveRun">保存这次</button>' +
+      '<button class="btn ghost" data-act="replay">🎬 回放轨迹</button></div>' +
+      '<div class="btnrow"><button class="btn ghost" data-act="shareResult">分享</button>' +
+      '<button class="btn ghost" data-act="freeagain">再跑一次</button></div>';
+  }
+
   function sheetRunning() {
     var run = S.run || {};
     return '<div class="ready-head"><i class="dotlive"></i><b>计时中</b><span>' + (run.name || '') + '</span></div>' +
@@ -1105,6 +1197,7 @@
 
   function sheetResult() {
     var r = S.result; if (!r) return sheetReady();
+    if (r.free) return sheetFreeResult(r);
     var tr = activeTrack();
     var isPB = tr && tr.best && tr.best.ms === r.ms;
     var at = activeTrack();
@@ -1186,6 +1279,13 @@
         keepAwake(true);
         renderGates(); renderSheet();
         showHint('已就绪：朝着起点门箭头方向开过去，穿门自动开始计时', 5000);
+      } else if (act === 'freestart') {
+        startFreeRun();
+      } else if (act === 'freeagain') {
+        S.result = null; S.mode = 'free'; renderSheet();
+      } else if (act === 'freereplay') {
+        var fr = load(LS.runs, []).filter(function (x) { return x.trackId === 'free'; })[Number(btn.dataset.idx)];
+        if (fr) openReplay(fr);
       } else if (act === 'manualStart') {
         startRun(S.lastFix ? { t: Date.now(), lat: S.lastFix.lat, lng: S.lastFix.lng, alt: S.lastFix.alt } : null, Date.now(), true);
       } else if (act === 'stop') {
@@ -1457,10 +1557,15 @@
   }
 
   function goTab(tab) {
-    if (tab === 'run') {
+    if (tab === 'run' || tab === 'free') {
       S.page = null;
-      setTab('run');
-      if (!S.nearby) setTimeout(loadNearby, 50);
+      setTab(tab);
+      if (tab === 'free') {
+        if (S.mode !== 'running') { S.mode = 'free'; renderSheet(); }
+      } else {
+        if (S.mode === 'free') { S.mode = 'setup'; S.editMode = false; renderSheet(); }
+        if (!S.nearby) setTimeout(loadNearby, 50);
+      }
       setTimeout(syncSheetHeight, 20);
       return;
     }
