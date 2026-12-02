@@ -26,7 +26,7 @@ async function waitFor(fn, ms = 4000, step = 80) {
 
 (async function main() {
   const srv = global.__srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
-    env: Object.assign({}, process.env, { PORT: String(PORT), DATA_DIR: DATA }),
+    env: Object.assign({}, process.env, { PORT: String(PORT), DATA_DIR: DATA, AUTO_APPROVE: '1' }),
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let srvLog = '';

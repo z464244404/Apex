@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>弯心 APEX · 管理后台</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+
+<!-- 登录 -->
+<div class="login" id="login">
+  <form class="login-card" id="loginForm">
+    <img src="icons/icon-192.png" alt="" class="logo">
+    <h1>弯心 APEX</h1>
+    <p class="sub">管理后台</p>
+    <input type="password" id="pass" placeholder="管理员密码" autocomplete="current-password" autofocus>
+    <div class="err" id="loginErr"></div>
+    <button type="submit" class="btn primary">登录</button>
+  </form>
+</div>
+
+<!-- 后台 -->
+<div class="app hidden" id="app">
+  <aside class="side">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="">
+      <div><b>弯心 APEX</b><span>管理后台</span></div>
+    </div>
+
+    <nav id="nav">
+      <a href="#overview" data-nav="overview"><i>▦</i>概览</a>
+      <a href="#pending" data-nav="pending"><i>⏳</i>待审核<em id="pendingBadge">0</em></a>
+      <a href="#tracks" data-nav="tracks"><i>🏁</i>赛道</a>
+      <a href="#users" data-nav="users"><i>👤</i>用户</a>
+      <a href="#runs" data-nav="runs"><i>⏱</i>成绩</a>
+    </nav>
+
+    <div class="side-foot">
+      <label class="switch">
+        <input type="checkbox" id="autoApprove">
+        <span>新上传自动通过</span>
+      </label>
+      <button class="linkbtn" id="changePass">修改密码</button>
+      <button class="linkbtn" id="logout">退出登录</button>
+    </div>
+  </aside>
+
+  <main>
+    <header>
+      <h1 id="title">概览</h1>
+      <div class="tools" id="tools"></div>
+    </header>
+    <section id="content" class="content"></section>
+  </main>
+</div>
+
+<!-- 详情弹层 -->
+<div class="modal hidden" id="modal">
+  <div class="sheet">
+    <div class="sheet-head">
+      <b id="modalTitle">赛道详情</b>
+      <button id="modalClose">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div id="mapPrev" class="mapprev"></div>
+      <div id="modalInfo"></div>
+    </div>
+    <div class="sheet-foot" id="modalFoot"></div>
+  </div>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>

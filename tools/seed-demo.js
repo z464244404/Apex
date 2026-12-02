@@ -107,7 +107,7 @@ if (!CLEAN) {
     const track = {
       id: uid(8), code: t.code, ownerId: owner.id, name: t.name, city: t.city, note: '',
       start, finish, splits: [], route: route.map(p => ({ lat: +p[0].toFixed(6), lng: +p[1].toFixed(6) })),
-      createdAt: Date.now() - 86400000 * (6 - ti)
+      createdAt: Date.now() - 86400000 * (6 - ti), status: 'approved'
     };
     db.tracks.push(track);
 

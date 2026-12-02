@@ -41,6 +41,34 @@ function saveDb() {
 }
 loadDb();
 
+// 设置：管理员密码、是否自动过审
+if (!db.settings) db.settings = {};
+
+if (!db.settings.adminHash) {
+  const pw = process.env.ADMIN_PASSWORD || ('apex-' + crypto.randomBytes(3).toString('hex'));
+  const salt = uid(8);
+  db.settings.adminSalt = salt;
+  db.settings.adminHash = hashPass(pw, salt);
+  db.settings.createdAt = Date.now();
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(path.join(DATA_DIR, 'admin-password.txt'), pw + '\n', { mode: 0o600 });
+  } catch (e) { }
+  console.log('');
+  console.log('  管理员账号已初始化');
+  console.log('  密码：' + pw + '  （也写进了 data/admin-password.txt）');
+  console.log('  后台地址：http://<本机IP>:' + PORT + '/admin.html');
+  console.log('');
+}
+if (process.env.AUTO_APPROVE === '1') db.settings.autoApprove = true;
+
+// 老数据迁移：没有状态的赛道默认已通过
+let migrated = false;
+db.tracks.forEach(function (t) {
+  if (!t.status) { t.status = 'approved'; migrated = true; }
+});
+if (migrated) saveDb();
+
 function uid(n) { return crypto.randomBytes(n || 8).toString('hex'); }
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function newCode() {
@@ -109,12 +137,27 @@ function authUser(req) {
   const u = db.users.find(x => x.id === rec.userId);
   return u || null;
 }
+function authAdmin(req) {
+  const h = req.headers.authorization || '';
+  const m = /^Bearer\s+([a-f0-9]{32,64})$/.exec(h);
+  if (!m) return null;
+  const rec = db.tokens[m[1]];
+  return rec && rec.admin ? rec : null;
+}
+
+function requireAdmin(req) {
+  const a = authAdmin(req);
+  if (!a) throw err(401, '需要管理员登录');
+  return a;
+}
+
 function trackPublic(t) {
   const owner = db.users.find(u => u.id === t.ownerId);
   const runs = db.runs.filter(r => r.trackId === t.id);
   const best = runs.length ? Math.min.apply(null, runs.map(r => r.ms)) : null;
   return {
     id: t.id, code: t.code, name: t.name, note: t.note || '', city: t.city || '',
+    status: t.status || 'approved', createdAt: t.createdAt,
     owner: owner ? owner.nickname : '匿名', ownerId: t.ownerId,
     start: t.start, finish: t.finish, splits: t.splits || [], route: t.route || [],
     createdAt: t.createdAt, runCount: runs.length, bestMs: best
@@ -211,12 +254,13 @@ const api = {
     const q = new URL(req.url, 'http://x');
     const city = String(q.searchParams.get('city') || '').trim();
 
+    const visible = db.tracks.filter(function (t) { return (t.status || 'approved') === 'approved'; });
     const counts = {};
-    db.tracks.forEach(function (t) { if (t.city) counts[t.city] = (counts[t.city] || 0) + 1; });
+    visible.forEach(function (t) { if (t.city) counts[t.city] = (counts[t.city] || 0) + 1; });
     const cities = Object.keys(counts).map(function (c) { return { city: c, count: counts[c] }; })
       .sort(function (a, b) { return b.count - a.count || a.city.localeCompare(b.city); });
 
-    const list = db.tracks.filter(function (t) { return !city || t.city === city; })
+    const list = visible.filter(function (t) { return !city || t.city === city; })
       .slice().sort((a, b) => b.createdAt - a.createdAt).map(function (t) {
         const p = trackPublic(t);
         return {
@@ -241,10 +285,11 @@ const api = {
       city: String(b.city || '').trim().slice(0, 12),
       note: String(b.note || '').slice(0, 80),
       start: b.start, finish: b.finish, splits: Array.isArray(b.splits) ? b.splits : [],
-      route: route, createdAt: Date.now()
+      route: route, createdAt: Date.now(),
+      status: db.settings.autoApprove ? 'approved' : 'pending'
     };
     db.tracks.push(t); saveDb();
-    return { track: trackPublic(t), link: '/?s=' + t.code };
+    return { track: trackPublic(t), link: '/?s=' + t.code, pending: t.status === 'pending' };
   },
   'PUT /api/tracks/:id': async function (req, res, params) {
     const u = authUser(req);
@@ -273,6 +318,10 @@ const api = {
     const t = db.tracks.find(x => x.code === String(params.code || '').toUpperCase());
     if (!t) throw err(404, '分享码无效或赛道已被删除');
     const u = authUser(req);
+    if ((t.status || 'approved') !== 'approved') {
+      const mine = u && u.id === t.ownerId;
+      if (!mine && !authAdmin(req)) throw err(403, '这条赛道还在审核中，通过后才能开跑');
+    }
     const board = boardOf(t.id);
     if (u) board.forEach(r => { r.mine = r.userId === u.id; });
     return { track: trackPublic(t), board: board };
@@ -281,6 +330,9 @@ const api = {
     const t = db.tracks.find(x => x.id === params.id);
     if (!t) throw err(404, '赛道不存在');
     const u = authUser(req);
+    if ((t.status || 'approved') !== 'approved' && !(u && u.id === t.ownerId) && !authAdmin(req)) {
+      throw err(403, '这条赛道还在审核中');
+    }
     const board = boardOf(t.id);
     if (u) board.forEach(r => { r.mine = r.userId === u.id; });
     return { track: trackPublic(t), board: board };
@@ -290,6 +342,7 @@ const api = {
     if (!u) throw err(401, '登录后才能上榜');
     const t = db.tracks.find(x => x.id === params.id);
     if (!t) throw err(404, '赛道不存在');
+    if ((t.status || 'approved') !== 'approved') throw err(403, '赛道还在审核中，通过后才能上榜');
     const b = await readBody(req);
     const ms = Number(b.ms);
     if (!(ms > 5000 && ms < 3600000)) throw err(400, '成绩不合理');
@@ -318,6 +371,187 @@ const api = {
         return { id: p.id, code: p.code, name: p.name, runCount: p.runCount, bestMs: p.bestMs, myBest: mine ? mine.ms : null };
       })
     };
+  },
+
+  /* ---------------- 管理后台 ---------------- */
+  'POST /api/admin/login': async function (req, res) {
+    const b = await readBody(req);
+    const pass = String(b.password || '');
+    const h = hashPass(pass, db.settings.adminSalt || '');
+    if (h !== db.settings.adminHash) {
+      if (tooFast(req, 8, 60 * 1000)) throw err(429, '尝试太频繁，等一下');
+      throw err(401, '密码不对');
+    }
+    const token = uid(24);
+    db.tokens[token] = { admin: true, at: Date.now() };
+    saveDb();
+    return { token: token };
+  },
+
+  'POST /api/admin/password': async function (req, res) {
+    requireAdmin(req);
+    const b = await readBody(req);
+    const oldPass = String(b.old || ''), newPass = String(b.new || '');
+    if (hashPass(oldPass, db.settings.adminSalt || '') !== db.settings.adminHash) throw err(400, '原密码不对');
+    if (newPass.length < 8) throw err(400, '新密码至少 8 位');
+    const salt = uid(8);
+    db.settings.adminSalt = salt;
+    db.settings.adminHash = hashPass(newPass, salt);
+    saveDb();
+    try { fs.unlinkSync(path.join(DATA_DIR, 'admin-password.txt')); } catch (e) { }
+    return { ok: true };
+  },
+
+  'GET /api/admin/overview': async function (req, res) {
+    requireAdmin(req);
+    const now = Date.now(), day = 86400000;
+    const pending = db.tracks.filter(t => (t.status || 'approved') === 'pending').length;
+    return {
+      users: db.users.length,
+      tracks: db.tracks.length,
+      pending: pending,
+      runs: db.runs.length,
+      newUsers7d: db.users.filter(u => now - u.createdAt < 7 * day).length,
+      runs7d: db.runs.filter(r => now - r.at < 7 * day).length,
+      autoApprove: !!db.settings.autoApprove
+    };
+  },
+
+  'GET /api/admin/users': async function (req, res) {
+    requireAdmin(req);
+    const q = new URL(req.url, 'http://x').searchParams;
+    const kw = String(q.get('q') || '').trim().toLowerCase();
+    const page = Math.max(1, Number(q.get('page') || 1));
+    const size = 20;
+    let list = db.users.slice().sort((a, b) => b.createdAt - a.createdAt);
+    if (kw) list = list.filter(u => (u.nickname + ' ' + u.username + ' ' + ((u.car && u.car.model) || '')).toLowerCase().indexOf(kw) >= 0);
+    const total = list.length;
+    list = list.slice((page - 1) * size, page * size).map(function (u) {
+      const runs = db.runs.filter(r => r.userId === u.id);
+      return {
+        id: u.id, nickname: u.nickname, username: u.username, car: u.car || {},
+        createdAt: u.createdAt,
+        runs: runs.length,
+        bestMs: runs.length ? Math.min.apply(null, runs.map(r => r.ms)) : null,
+        tracks: db.tracks.filter(t => t.ownerId === u.id).length,
+        lastActive: runs.length ? Math.max.apply(null, runs.map(r => r.at)) : null
+      };
+    });
+    return { total: total, page: page, size: size, items: list };
+  },
+
+  'GET /api/admin/tracks': async function (req, res) {
+    requireAdmin(req);
+    const q = new URL(req.url, 'http://x').searchParams;
+    const status = String(q.get('status') || 'all');
+    const kw = String(q.get('q') || '').trim().toLowerCase();
+    const page = Math.max(1, Number(q.get('page') || 1));
+    const size = 20;
+    let list = db.tracks.slice().sort((a, b) => b.createdAt - a.createdAt);
+    if (status !== 'all') list = list.filter(t => (t.status || 'approved') === status);
+    if (kw) {
+      list = list.filter(function (t) {
+        const owner = db.users.find(u => u.id === t.ownerId);
+        return (t.name + ' ' + (t.city || '') + ' ' + (t.code || '') + ' ' + (owner ? owner.nickname : ''))
+          .toLowerCase().indexOf(kw) >= 0;
+      });
+    }
+    const total = list.length;
+    list = list.slice((page - 1) * size, page * size).map(function (t) {
+      const owner = db.users.find(u => u.id === t.ownerId);
+      const runs = db.runs.filter(r => r.trackId === t.id);
+      return {
+        id: t.id, code: t.code, name: t.name, city: t.city || '',
+        status: t.status || 'approved', createdAt: t.createdAt,
+        owner: owner ? owner.nickname : '已注销',
+        ownerId: t.ownerId,
+        runCount: runs.length,
+        bestMs: runs.length ? Math.min.apply(null, runs.map(r => r.ms)) : null,
+        routePoints: (t.route || []).length,
+        splits: (t.splits || []).length,
+        reviewedAt: t.reviewedAt || null
+      };
+    });
+    return { total: total, page: page, size: size, items: list };
+  },
+
+  'GET /api/admin/tracks/:id': async function (req, res, params) {
+    requireAdmin(req);
+    const t = db.tracks.find(x => x.id === params.id);
+    if (!t) throw err(404, '赛道不存在');
+    const owner = db.users.find(u => u.id === t.ownerId);
+    const runs = db.runs.filter(r => r.trackId === t.id).sort((a, b) => a.ms - b.ms).slice(0, 20).map(function (r) {
+      const u = db.users.find(x => x.id === r.userId);
+      return { nickname: u ? u.nickname : '已注销', ms: r.ms, at: r.at };
+    });
+    return {
+      track: Object.assign(trackPublic(t), { status: t.status || 'approved', reviewedAt: t.reviewedAt || null }),
+      owner: owner ? publicUser(owner) : null,
+      runs: runs
+    };
+  },
+
+  'POST /api/admin/tracks/:id/review': async function (req, res, params) {
+    requireAdmin(req);
+    const t = db.tracks.find(x => x.id === params.id);
+    if (!t) throw err(404, '赛道不存在');
+    const b = await readBody(req);
+    const action = String(b.action || '');
+    if (action !== 'approve' && action !== 'reject' && action !== 'pending') throw err(400, '动作不合法');
+    t.status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'pending';
+    t.reviewedAt = Date.now();
+    t.reviewNote = String(b.note || '').slice(0, 200);
+    saveDb();
+    return { ok: true, track: trackPublic(t) };
+  },
+
+  'DELETE /api/admin/tracks/:id': async function (req, res, params) {
+    requireAdmin(req);
+    const i = db.tracks.findIndex(t => t.id === params.id);
+    if (i < 0) throw err(404, '赛道不存在');
+    const id = db.tracks[i].id;
+    db.tracks.splice(i, 1);
+    db.runs = db.runs.filter(r => r.trackId !== id);
+    saveDb();
+    return { ok: true };
+  },
+
+  'DELETE /api/admin/users/:id': async function (req, res, params) {
+    requireAdmin(req);
+    const i = db.users.findIndex(u => u.id === params.id);
+    if (i < 0) throw err(404, '用户不存在');
+    const id = db.users[i].id;
+    db.users.splice(i, 1);
+    const tids = db.tracks.filter(t => t.ownerId === id).map(t => t.id);
+    db.tracks = db.tracks.filter(t => t.ownerId !== id);
+    db.runs = db.runs.filter(r => r.userId !== id && tids.indexOf(r.trackId) < 0);
+    Object.keys(db.tokens).forEach(k => { if (db.tokens[k].userId === id) delete db.tokens[k]; });
+    saveDb();
+    return { ok: true };
+  },
+
+  'GET /api/admin/runs': async function (req, res) {
+    requireAdmin(req);
+    const q = new URL(req.url, 'http://x').searchParams;
+    const limit = Math.min(100, Math.max(10, Number(q.get('limit') || 50)));
+    const list = db.runs.slice().sort((a, b) => b.at - a.at).slice(0, limit).map(function (r) {
+      const u = db.users.find(x => x.id === r.userId);
+      const t = db.tracks.find(x => x.id === r.trackId);
+      return {
+        nickname: u ? u.nickname : '已注销',
+        track: t ? t.name : '已删除',
+        ms: r.ms, dist: r.dist, at: r.at
+      };
+    });
+    return { items: list };
+  },
+
+  'PUT /api/admin/settings': async function (req, res) {
+    requireAdmin(req);
+    const b = await readBody(req);
+    if (typeof b.autoApprove === 'boolean') db.settings.autoApprove = b.autoApprove;
+    saveDb();
+    return { ok: true, autoApprove: !!db.settings.autoApprove };
   }
 };
 

@@ -1789,12 +1789,13 @@
     }
   }
 
-  function openShareModal(t) {
+  function openShareModal(t, pending) {
     var link = location.origin + '/?s=' + t.code;
     openModal('<h3>赛道已共享<button data-close>✕</button></h3>' +
       '<div class="share-code">' + t.code + '</div>' +
       '<div class="ptip" style="text-align:center;margin:0 0 10px">' +
       (t.city ? '已归到「' + esc(t.city) + '」<br>' : '') +
+      (pending ? '<b style="color:var(--warn)">正在审核中</b>，通过后别人才能打开这一页。<br>' : '') +
       '把链接发给朋友，打开就能跑同一条山路、一起上排行榜。</div>' +
       '<div class="copyline"><input id="shareLink" readonly value="' + esc(link) + '">' +
       '<button class="gbtn primary" id="copyLink">复制</button></div>' +
@@ -1817,8 +1818,8 @@
     };
     api('/tracks', { method: 'POST', body: body }).then(function (d) {
       tr.shared = { id: d.track.id, code: d.track.code, owner: d.track.owner };
-      persistTracks(); renderSheet(); openShareModal(d.track);
-      toast('已上传到「' + (tr.city || '未标注城市') + '」排行榜');
+      persistTracks(); renderSheet(); openShareModal(d.track, d.pending);
+      toast(d.pending ? '已提交，审核通过后会出现在排行榜' : '已上传到「' + (tr.city || '未标注城市') + '」排行榜');
     }).catch(function (e) { toast('上传失败：' + e.message, true); });
   }
 
